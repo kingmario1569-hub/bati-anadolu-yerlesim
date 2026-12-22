@@ -128,4 +128,129 @@ if aktif_sutun not in df.columns:
         st.error(f"Veri setinde `{aktif_sutun}` sütunu bulunamadı.")
         st.stop()
 
-# Filt
+# Filtreleme
+filtreli = df[df[aktif_sutun] >= esik].copy()
+if len(filtreli) > 400:
+    filtreli = filtreli.sort_values(by=aktif_sutun, ascending=False).head(400)
+
+# Coğrafi ve tarihi açıklama üreteci (Bilimsel ama herkesin anlayabileceği sade dil)
+def gerekce_olustur(row, donem, skor):
+    egim = row.get("slope", 0)
+    yukselti = row.get("elevation", 0)
+    su = row.get("dist_water_m", 0) / 1000.0  # km
+
+    if egim < 3:
+        arazi = "düz ve tarıma elverişli bir ova/vadi tabanı"
+    elif egim < 7:
+        arazi = "hafif eğimli bir yamaç/teras alanı"
+    else:
+        arazi = "dik eğimli ve savunmaya elverişli bir arazi"
+
+    if yukselti < 300:
+        yuk_metin = "alçak rakımlı kıyı/ova kuşağında"
+    elif yukselti < 900:
+        yuk_metin = "orta yükseklikteki iç havzada"
+    else:
+        yuk_metin = "yüksek yayla/dağlık kuşakta"
+
+    if donem == "Kalkolitik":
+        tarih = (
+            "Kalkolitik Çağ'da insanlar genellikle tarıma uygun düzlükleri ve su kaynaklarına yakın "
+            "alanları tercih etmiştir. Model sonuçlarımızda da eğimin en belirleyici faktör çıkması "
+            "(önem skoru: 0.2044) bu tarihsel bilgiyle birebir örtüşmektedir."
+        )
+    elif "EBA" in donem:
+        tarih = (
+            "Erken Tunç Çağı'nda nüfusun artması ve ticaretin gelişmesiyle höyük tipi yerleşimler "
+            "verimli ovalarda yoğunlaşmıştır. Bu dönem, modelimizin en yüksek doğrulukla tahmin "
+            "yaptığı (RF AUC: 0.792 ± 0.019) aşamadır."
+        )
+    elif "MBA" in donem:
+        tarih = (
+            "Orta Tunç Çağı'nda genişleyen ticaret yolları ve bölgesel krallıklar nedeniyle hem "
+            "verimli ovalar hem de stratejik geçiş noktaları önem kazanmıştır. Eğim (0.1584) ve "
+            "yükselti bu dönemin yerleşim seçiminde birlikte etkili olmuştur."
+        )
+    else:
+        tarih = (
+            "Geç Tunç Çağı'nda (LBA) yüksek rakımlı alanların önceki dönemlere göre daha fazla öne "
+            "çıkması; güvenlik, kontrol noktaları ve siyasi merkezleşme arayışıyla açıklanabilir "
+            "(RF AUC: 0.750 ± 0.030)."
+        )
+
+    return (
+        f"<b>Arazi Özellikleri:</b> Seçilen nokta <b>{yuk_metin}</b> ({yukselti:.0f} m) ve <b>{arazi}</b> "
+        f"({egim:.1f}° eğim) yapısındadır. Güncel haritalara göre en yakın su kaynağına mesafesi yaklaşık "
+        f"<b>{su:.1f} km</b>'dir.<br><br>"
+        f"<b>Tarihsel Yorum ve Model Bulgusu:</b> {tarih}<br><br>"
+        f"<b>Önemli Not:</b> Bu <b>{skor:.2f}</b> skoru burada kesin bir antik kent olduğu anlamına gelmez; "
+        f"çevresel koşullar açısından bilinen antik yerleşimlere ne kadar benzediğini gösteren <i>göreli bir "
+        f"uygunluk skorudur</i>. Yüksek skorlu olup bilinen yerleşim bulunmayan yerler henüz araştırılmamış "
+        f"olabileceği gibi; zamanla toprak/alüvyon altında kalmış ya da günümüzdeki şehirleşme ve tarım "
+        f"faaliyetleri yüzünden kaybolmuş da olabilir."
+    )
+
+# 4. ORTA BÖLÜM: HARİTA (Sorunsuz zoom sınırları)
+m = folium.Map(
+    location=[38.5, 29.2],
+    zoom_start=7,
+    min_zoom=6,
+    max_zoom=10,
+    tiles="OpenStreetMap"
+)
+
+# Çalışma alanı sınırı
+folium.Rectangle(
+    bounds=[[36.0, 26.0], [41.0, 32.5]],
+    color="#334155",
+    weight=2,
+    dash_array="6, 6",
+    fill=False,
+    tooltip="Çalışma Alanı Sınırı"
+).add_to(m)
+
+# Noktaları ekle
+for _, row in filtreli.iterrows():
+    skor = row[aktif_sutun]
+    renk = "#d73027" if skor >= 0.75 else ("#fc8d59" if skor >= 0.60 else "#eab308")
+    folium.CircleMarker(
+        location=[row["latitude"], row["longitude"]],
+        radius=5,
+        color=renk,
+        fill=True,
+        fill_color=renk,
+        fill_opacity=0.85,
+        weight=1,
+        tooltip=f"Skor: {skor:.2f} | Eğim: {row['slope']:.1f}°"
+    ).add_to(m)
+
+st.caption(f"Haritada **{secili_donem}** dönemi için skoru **{esik:.2f}** ve üzeri olan **{len(filtreli)}** nokta gösteriliyor. Detayları görmek için bir noktaya tıklayın.")
+
+harita_cikti = st_folium(m, width=None, height=480, returned_objects=["last_object_clicked"])
+
+# 5. ALT BÖLÜM: TIKLANAN NOKTANIN AÇIKLAMA PARAGRAFI
+tiklanan = harita_cikti.get("last_object_clicked")
+
+if tiklanan:
+    t_lat, t_lon = tiklanan["lat"], tiklanan["lng"]
+    filtreli["mesafe"] = (filtreli["latitude"] - t_lat)**2 + (filtreli["longitude"] - t_lon)**2
+    secili = filtreli.loc[filtreli["mesafe"].idxmin()]
+    skor = secili[aktif_sutun]
+    metin = gerekce_olustur(secili, secili_donem, skor)
+
+    st.markdown(f"""
+    <div class="detail-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h4>📍 Seçilen Bölge ({secili['latitude']:.3f}° K, {secili['longitude']:.3f}° D)</h4>
+            <span class="badge">Göreli Uygunluk: {skor:.2f}</span>
+        </div>
+        <div style="margin-bottom:12px;">
+            <span class="metric-pill">Eğim: {secili['slope']:.1f}°</span>
+            <span class="metric-pill">Yükselti: {secili['elevation']:.0f} m</span>
+            <span class="metric-pill">Suya Uzaklık (Modern): {secili['dist_water_m']/1000:.1f} km</span>
+        </div>
+        <p style="margin:0; line-height:1.65; font-size:14px; color:#334155;">{metin}</p>
+    </div>
+    """, unsafe_allow_html=True)
+else:
+    st.info("Yukarıdaki haritadan herhangi bir kırmızı/turuncu noktaya tıkladığında, o bölgenin **göreli uygunluk skoru** ve **coğrafi/tarihi açıklaması** burada açılacaktır.")
