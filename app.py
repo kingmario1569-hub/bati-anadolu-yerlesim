@@ -131,4 +131,84 @@ if len(filtreli) > 400:
 def gerekce_olustur(row, donem, skor):
     egim = row.get("slope", 0)
     yukselti = row.get("elevation", 0)
-    su = row.get("dist_water_m", 0
+    su = row.get("dist_water_m", 0) / 1000.0  # km
+
+    arazi = "düz ve verimli bir ova/vadi tabanı" if egim < 3 else ("hafif eğimli bir yamaç/teras" if egim < 7 else "yüksek eğimli savunmaya elverişli bir arazi")
+    yuk_metin = "kıyı veya alçak ova kuşağında" if yukselti < 300 else ("orta yükseltideki iç havzada" if yukselti < 900 else "yüksek yayla/dağlık kuşakta")
+
+    if donem == "Kalkolitik":
+        tarih = "Kalkolitik Çağ'da yerleşimler genellikle tarıma elverişli, düz ve suya erişilebilir taban ovalarda yoğunlaşmıştır."
+    elif "EBA" in donem:
+        tarih = "Erken Tunç Çağı'nda nüfus artışı ve bölgesel ticaret ağlarının gelişmesiyle höyük tipi merkezi yerleşimler düz ovalarda yaygınlaşmıştır."
+    elif "MBA" in donem:
+        tarih = "Orta Tunç Çağı'nda Anadolu'da artan ticaret yolları ve bölgesel krallıklar nedeniyle hem verimli ovalar hem de stratejik geçiş noktaları tercih edilmiştir."
+    else:
+        tarih = "Geç Tunç Çağı'nda (LBA) yükselti faktörü diğer dönemlere göre biraz daha öne çıkmakta; bu durum güvenlik, kontrol noktaları ve siyasi merkezleşme ile ilişkilendirilebilmektedir."
+
+    return (
+        f"Bu nokta <b>{yuk_metin}</b> ({yukselti:.0f} m) ve <b>{arazi}</b> ({egim:.1f}° eğim) yapısındadır. "
+        f"Modern su kaynaklarına yaklaşık <b>{su:.1f} km</b> uzaklıktadır. {tarih} "
+        f"Modelimiz bu noktaya <b>{skor:.2f}</b> göreli uygunluk skoru vermiştir. "
+        f"<i>(Not: Bu skor bir kesinlik/olasılık değil, çevresel benzerliğe dayalı göreli uygunluk göstergesidir; "
+        f"bilinen yerleşim olmayan yüksek skorlu alanlar henüz araştırılmamış olabileceği gibi modern yapılaşma altında da kalmış olabilir.)</i>"
+    )
+
+# 4. ORTA BÖLÜM: HARİTA
+m = folium.Map(location=[38.5, 29.2], zoom_start=7, tiles="CartoDB positron")
+
+# Çalışma alanı sınırı
+folium.Rectangle(
+    bounds=[[36.0, 26.0], [41.0, 32.5]],
+    color="#334155",
+    weight=2,
+    dash_array="6, 6",
+    fill=False,
+    tooltip="Çalışma Alanı Sınırı"
+).add_to(m)
+
+# Noktaları ekle
+for _, row in filtreli.iterrows():
+    skor = row[aktif_sutun]
+    renk = "#d73027" if skor >= 0.75 else ("#fc8d59" if skor >= 0.60 else "#fee08b")
+    folium.CircleMarker(
+        location=[row["latitude"], row["longitude"]],
+        radius=5,
+        color=renk,
+        fill=True,
+        fill_color=renk,
+        fill_opacity=0.8,
+        weight=1,
+        tooltip=f"Skor: {skor:.2f} | Eğim: {row['slope']:.1f}°"
+    ).add_to(m)
+
+st.caption(f"Haritada **{secili_donem}** dönemi için skoru **{esik:.2f}** ve üzeri olan **{len(filtreli)}** nokta gösteriliyor. Detayları görmek için bir noktaya tıklayın.")
+
+harita_cikti = st_folium(m, width=None, height=480, returned_objects=["last_object_clicked"])
+
+# 5. ALT BÖLÜM: TIKLANAN NOKTANIN AÇIKLAMA PARAGRAFI
+tiklanan = harita_cikti.get("last_object_clicked")
+
+if tiklanan:
+    t_lat, t_lon = tiklanan["lat"], tiklanan["lng"]
+    # En yakın satırı bul
+    filtreli["mesafe"] = (filtreli["latitude"] - t_lat)**2 + (filtreli["longitude"] - t_lon)**2
+    secili = filtreli.loc[filtreli["mesafe"].idxmin()]
+    skor = secili[aktif_sutun]
+    metin = gerekce_olustur(secili, secili_donem, skor)
+
+    st.markdown(f"""
+    <div class="detail-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h4 style="margin:0;">📍 Seçilen Bölge ({secili['latitude']:.3f}° K, {secili['longitude']:.3f}° D)</h4>
+            <span class="badge">Göreli Uygunluk: {skor:.2f}</span>
+        </div>
+        <div style="margin-bottom:12px;">
+            <span class="metric-pill">Eğim: {secili['slope']:.1f}°</span>
+            <span class="metric-pill">Yükselti: {secili['elevation']:.0f} m</span>
+            <span class="metric-pill">Suya Uzaklık (Modern): {secili['dist_water_m']/1000:.1f} km</span>
+        </div>
+        <p style="margin:0; line-height:1.6; color:#334155;">{metin}</p>
+    </div>
+    """, unsafe_allow_html=True)
+else:
+    st.info("Yukarıdaki haritadan herhangi bir kırmızı/turuncu noktaya tıkladığında, o bölgenin **göreli uygunluk skoru** ve **coğrafi/tarihi gerekçe paragrafı** burada açılacaktır.")
