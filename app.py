@@ -10,7 +10,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Temiz ve açık renkli tasarım için küçük CSS dokunuşu
+# Temiz tasarım + Koyu/Açık temada okunabilirlik için sabit renkli CSS
 st.markdown("""
 <style>
     .block-container { padding-top: 1.5rem; padding-bottom: 1rem; }
@@ -20,11 +20,16 @@ st.markdown("""
         border-radius: 10px;
         padding: 18px;
         margin-top: 12px;
+        color: #1e293b;
+    }
+    .detail-box h4 {
+        color: #0f172a !important;
+        margin: 0;
     }
     .badge {
         display: inline-block;
         background-color: #d73027;
-        color: white;
+        color: #ffffff !important;
         padding: 4px 12px;
         border-radius: 20px;
         font-weight: bold;
@@ -33,7 +38,7 @@ st.markdown("""
     .metric-pill {
         display: inline-block;
         background-color: #e2e8f0;
-        color: #1e293b;
+        color: #1e293b !important;
         padding: 4px 10px;
         border-radius: 6px;
         margin-right: 8px;
@@ -42,10 +47,12 @@ st.markdown("""
     }
     .legend-box {
         background-color: #ffffff;
-        border: 1px solid #e2e8f0;
+        color: #1e293b !important;
+        border: 1px solid #cbd5e1;
         border-radius: 8px;
         padding: 12px;
         font-size: 13px;
+        line-height: 1.7;
         margin-top: 20px;
     }
 </style>
@@ -102,18 +109,18 @@ with st.sidebar:
     - Eğim Önemi (Perm.): `{donem_bilgi[secili_donem]['egim_onem']}`
     """)
 
-    # SOL ALT KÖŞE MİNİK LEJANT
+    # SOL ALT KÖŞE MİNİK LEJANT (Koyu ve açık temada net okunur)
     st.markdown("""
     <div class="legend-box">
-        <b>Harita Lejantı</b><br>
+        <b style="color:#0f172a;">Harita Lejantı</b><br>
         <span style="color:#d73027;">●</span> Çok Yüksek (≥ 0.75)<br>
         <span style="color:#fc8d59;">●</span> Yüksek (0.60 – 0.74)<br>
-        <span style="color:#fee08b;">●</span> Orta-Yüksek (0.50 – 0.59)<br>
+        <span style="color:#eab308;">●</span> Orta-Yüksek (0.50 – 0.59)<br>
         <span style="color:#334155;">- - -</span> Çalışma Alanı (36°–41° K, 26°–32.5° D)
     </div>
     """, unsafe_allow_html=True)
 
-# Sütun adını kontrol et (uygunluk_izgara.csv içinde skor_Kalkolitik gibi bir ad varsa yakalar)
+# Sütun adını kontrol et
 if aktif_sutun not in df.columns:
     olasi = [c for c in df.columns if aktif_sutun.lower() in c.lower()]
     if olasi:
@@ -153,8 +160,8 @@ def gerekce_olustur(row, donem, skor):
         f"bilinen yerleşim olmayan yüksek skorlu alanlar henüz araştırılmamış olabileceği gibi modern yapılaşma altında da kalmış olabilir.)</i>"
     )
 
-# 4. ORTA BÖLÜM: HARİTA
-m = folium.Map(location=[38.5, 29.2], zoom_start=7, tiles="CartoDB positron")
+# 4. ORTA BÖLÜM: HARİTA (API anahtarı istemeyen OpenStreetMap altlığı)
+m = folium.Map(location=[38.5, 29.2], zoom_start=7, tiles="OpenStreetMap")
 
 # Çalışma alanı sınırı
 folium.Rectangle(
@@ -169,14 +176,14 @@ folium.Rectangle(
 # Noktaları ekle
 for _, row in filtreli.iterrows():
     skor = row[aktif_sutun]
-    renk = "#d73027" if skor >= 0.75 else ("#fc8d59" if skor >= 0.60 else "#fee08b")
+    renk = "#d73027" if skor >= 0.75 else ("#fc8d59" if skor >= 0.60 else "#eab308")
     folium.CircleMarker(
         location=[row["latitude"], row["longitude"]],
         radius=5,
         color=renk,
         fill=True,
         fill_color=renk,
-        fill_opacity=0.8,
+        fill_opacity=0.85,
         weight=1,
         tooltip=f"Skor: {skor:.2f} | Eğim: {row['slope']:.1f}°"
     ).add_to(m)
@@ -190,7 +197,6 @@ tiklanan = harita_cikti.get("last_object_clicked")
 
 if tiklanan:
     t_lat, t_lon = tiklanan["lat"], tiklanan["lng"]
-    # En yakın satırı bul
     filtreli["mesafe"] = (filtreli["latitude"] - t_lat)**2 + (filtreli["longitude"] - t_lon)**2
     secili = filtreli.loc[filtreli["mesafe"].idxmin()]
     skor = secili[aktif_sutun]
@@ -199,7 +205,7 @@ if tiklanan:
     st.markdown(f"""
     <div class="detail-box">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <h4 style="margin:0;">📍 Seçilen Bölge ({secili['latitude']:.3f}° K, {secili['longitude']:.3f}° D)</h4>
+            <h4>📍 Seçilen Bölge ({secili['latitude']:.3f}° K, {secili['longitude']:.3f}° D)</h4>
             <span class="badge">Göreli Uygunluk: {skor:.2f}</span>
         </div>
         <div style="margin-bottom:12px;">
