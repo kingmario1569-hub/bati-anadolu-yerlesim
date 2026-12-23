@@ -65,12 +65,12 @@ st.caption("TÜBİTAK 2204-A | Random Forest ve Lojistik Regresyon Tabanlı Mek�
 # 2. VERİYİ YÜKLE
 @st.cache_data
 def veri_yukle():
-    return pd.read_csv("uygunluk_izgara.csv")
+    return pd.read_csv("uygunluk_izgara_guncel.csv")
 
 try:
     df = veri_yukle()
 except FileNotFoundError:
-    st.error("`uygunluk_izgara.csv` dosyası bulunamadı. Lütfen GitHub deposuna eklediğinden emin ol.")
+    st.error("`uygunluk_izgara_guncel.csv` dosyası bulunamadı. Lütfen GitHub deposuna eklediğinden emin ol.")
     st.stop()
 
 # Dönem bilgileri (5.000 arka plan sağlamlık testi sonuçları)
@@ -103,9 +103,9 @@ with st.sidebar:
 
     st.markdown(f"""
     **Model Özeti ({secili_donem}):**
-    - RF Mekânsal AUC: `{donem_bilgi[secili_donem]['rf_auc']}`
-    - LR Mekânsal AUC: `{donem_bilgi[secili_donem]['lr_auc']}`
-    - Eğim Önemi (Perm.): `{donem_bilgi[secili_donem]['egim_onem']}`
+- RF Mekânsal AUC: `{donem_bilgi[secili_donem]['rf_auc']}`
+- LR Mekânsal AUC: `{donem_bilgi[secili_donem]['lr_auc']}`
+- Eğim Önemi (Perm.): `{donem_bilgi[secili_donem]['egim_onem']}`
     """)
 
     # SOL ALT KÖŞE MİNİK LEJANT
@@ -213,6 +213,7 @@ folium.Rectangle(
 for _, row in filtreli.iterrows():
     skor = row[aktif_sutun]
     renk = "#d73027" if skor >= 0.75 else ("#fc8d59" if skor >= 0.60 else "#eab308")
+    konum_bilgisi = row.get("konum", "Seçilen Bölge")
     folium.CircleMarker(
         location=[row["latitude"], row["longitude"]],
         radius=5,
@@ -221,7 +222,7 @@ for _, row in filtreli.iterrows():
         fill_color=renk,
         fill_opacity=0.85,
         weight=1,
-        tooltip=f"Skor: {skor:.2f} | Eğim: {row['slope']:.1f}°"
+        tooltip=f"{konum_bilgisi} | Skor: {skor:.2f} | Eğim: {row['slope']:.1f}°"
     ).add_to(m)
 
 st.caption(f"Haritada **{secili_donem}** dönemi için skoru **{esik:.2f}** ve üzeri olan **{len(filtreli)}** nokta gösteriliyor. Detayları görmek için bir noktaya tıklayın.")
@@ -237,11 +238,15 @@ if tiklanan:
     secili = filtreli.loc[filtreli["mesafe"].idxmin()]
     skor = secili[aktif_sutun]
     metin = gerekce_olustur(secili, secili_donem, skor)
+    konum_baslik = secili.get("konum", "Seçilen Bölge")
 
     st.markdown(f"""
     <div class="detail-box">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <h4>📍 Seçilen Bölge ({secili['latitude']:.3f}° K, {secili['longitude']:.3f}° D)</h4>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
+            <div>
+                <h4>📍 {konum_baslik} <span style="font-size:13px; font-weight:normal; color:#64748b;">({secili['latitude']:.3f}° K, {secili['longitude']:.3f}° D)</span></h4>
+                <p style="font-size:12px; color:#64748b; margin:2px 0 0 0;">Günümüz idari konumu (yaklaşık). Antik dönem sınırlarıyla ilgisi yoktur.</p>
+            </div>
             <span class="badge">Göreli Uygunluk: {skor:.2f}</span>
         </div>
         <div style="margin-bottom:12px;">
@@ -253,4 +258,4 @@ if tiklanan:
     </div>
     """, unsafe_allow_html=True)
 else:
-    st.info("Yukarıdaki haritadan herhangi bir kırmızı/turuncu noktaya tıkladığında, o bölgenin **göreli uygunluk skoru** ve **coğrafi/tarihi açıklaması** burada açılacaktır.")
+    st.info("Yukarıdaki haritadan herhangi bir kırmızı/turuncu noktaya tıkladığında, o bölgenin **günümüz konumu**, **göreli uygunluk skoru** ve **coğrafi/tarihi açıklaması** burada açılacaktır.")
