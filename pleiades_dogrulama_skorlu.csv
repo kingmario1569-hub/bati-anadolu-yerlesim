@@ -1,0 +1,10 @@
+pleiades_id,name,donem,latitude,longitude,location_precision,uri,en_yakin_luwian_km,isim_cakismasi,karar,dem,slope,skor
+630619066,Kuruçay Höyük,Kalkolitik,37.63443853677676,30.16691955698901,precise,https://pleiades.stoa.org/places/630619066,19.0,False,dahil,953.0,4.0,0.9933333333333333
+638932,*Komba,MBA,36.551265,29.669357,precise,https://pleiades.stoa.org/places/638932,27.71,False,dahil,1220.0,4.0,0.06333333333333334
+638803,Hacımusalar Höyük,EBA,36.6421776690829,29.836065221305088,precise,https://pleiades.stoa.org/places/638803,29.23,False,dahil,1054.0,1.0,0.39
+135066931,Çukuriçi Höyük,EBA,37.9291298616833,27.359401667388088,precise,https://pleiades.stoa.org/places/135066931,2.96,False,dahil,28.0,2.0,0.35706406250632294
+898419745,Çobantepe,MBA,39.98134949135062,26.246652916646543,precise,https://pleiades.stoa.org/places/898419745,2.82,False,dahil,52.0,3.0,0.0994660667957973
+334862818,Küllüoba Höyüğü,Kalkolitik,39.556224956278434,30.744219779580938,precise,https://pleiades.stoa.org/places/334862818,8.74,False,dahil,933.0,4.0,1.0
+334862818,Küllüoba Höyüğü,EBA,39.556224956278434,30.744219779580938,precise,https://pleiades.stoa.org/places/334862818,8.74,False,dahil,933.0,4.0,1.0
+599962,Tendeba,EBA,37.277111,28.221031,precise,https://pleiades.stoa.org/places/599962,17.69,False,dahil,463.0,4.0,0.056666666666666664
+599651,*Hydai/*Kydai,LBA,37.303307,27.704802,precise,https://pleiades.stoa.org/places/599651,5.86,False,dahil,182.0,1.0,0.98
