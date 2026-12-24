@@ -361,4 +361,34 @@ with st.expander("Keşifsel Dış Kontrol (Pleiades, eğitimde yer almayan yerle
     """)
 
 # 5. ALT BÖLÜM: TIKLANAN NOKTANIN AÇIKLAMA PARAGRAFI
-tiklanan = harita_cikti.get("last_
+tiklanan = harita_cikti.get("last_object_clicked")
+
+if tiklanan:
+    t_lat, t_lon = tiklanan["lat"], tiklanan["lng"]
+    filtreli["mesafe"] = (filtreli["latitude"] - t_lat)**2 + (filtreli["longitude"] - t_lon)**2
+    min_mesafe = filtreli["mesafe"].min()
+    if min_mesafe < 0.05:
+        secili = filtreli.loc[filtreli["mesafe"].idxmin()]
+        skor = secili[aktif_sutun]
+        metin = gerekce_olustur(secili, secili_donem, skor)
+        konum_baslik = secili.get("konum", "Seçilen Bölge")
+
+        st.markdown(f"""
+        <div class="detail-box">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
+                <div>
+                    <h4>📍 {konum_baslik} <span style="font-size:13px; font-weight:normal; color:#64748b;">({secili['latitude']:.3f}° K, {secili['longitude']:.3f}° D)</span></h4>
+                    <p style="font-size:12px; color:#64748b; margin:2px 0 0 0;">Günümüz idari konumu (yaklaşık). Antik dönem sınırlarıyla ilgisi yoktur.</p>
+                </div>
+                <span class="badge">Göreli Uygunluk: {skor:.2f}</span>
+            </div>
+            <div style="margin-bottom:12px;">
+                <span class="metric-pill">Eğim: {secili['slope']:.1f}°</span>
+                <span class="metric-pill">Yükselti: {secili['elevation']:.0f} m</span>
+                <span class="metric-pill">Suya Uzaklık (Modern): {secili['dist_water_m']/1000:.1f} km</span>
+            </div>
+            <p style="margin:0; line-height:1.65; font-size:14px; color:#334155;">{metin}</p>
+        </div>
+        """, unsafe_allow_html=True)
+else:
+    st.info("Yukarıdaki haritadan herhangi bir kırmızı/turuncu noktaya tıkladığında, o bölgenin **günümüz konumu**, **göreli uygunluk skoru** ve **coğrafi/tarihi açıklaması** burada açılacaktır. Yıldız (★) ve soru işareti (?) ikonlarına tıkladığınızda ise Pleiades dış kontrol detayları açılır.")
