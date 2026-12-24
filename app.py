@@ -62,16 +62,52 @@ st.markdown("""
 st.title("Batı Anadolu Antik Yerleşim Uygunluk Haritası")
 st.caption("TÜBİTAK 2204-A | Random Forest ve Lojistik Regresyon Tabanlı Mekânsal Tahmin Modeli (Kalkolitik – Geç Tunç Çağı)")
 
-# 2. VERİYİ YÜKLE
+# 2. VERİLERİ YÜKLE
 @st.cache_data
 def veri_yukle():
     return pd.read_csv("uygunluk_izgara_guncel.csv")
+
+@st.cache_data
+def pleiades_yukle():
+    try:
+        p = pd.read_csv("pleiades_dogrulama_skorlu.csv")
+        # Kamiros varsa çıkar ve tekil yerleşim bazında birleştir (Küllüoba 1 kez)
+        p = p[~p["name"].str.lower().str.contains("kamiros", na=False)].copy()
+        agg_dict = {
+            "name": "first",
+            "donem": lambda x: ", ".join(sorted(set(x.astype(str)))),
+            "latitude": "first",
+            "longitude": "first",
+            "skor": "first",
+        }
+        if "en_yakin_luwian_km" in p.columns:
+            agg_dict["en_yakin_luwian_km"] = "first"
+        p_uniq = p.groupby("pleiades_id", as_index=False).agg(agg_dict)
+        return p_uniq
+    except FileNotFoundError:
+        return None
 
 try:
     df = veri_yukle()
 except FileNotFoundError:
     st.error("`uygunluk_izgara_guncel.csv` dosyası bulunamadı. Lütfen GitHub deposuna eklediğinden emin ol.")
     st.stop()
+
+pleiades_df = pleiades_yukle()
+
+# Şüpheli (atlas/metin kaynaklı) kayıtların notları
+SUPHELI_NOTLAR = {
+    "hydai": "Yıldızlı ad; detayda Geometrik-Oryantalizan nekropol notu var. Konum belirsiz, skor yorumlanmamalı.",
+    "tendeba": "BAtlas 61 G3: 'Akgedik?' (soru işaretli öneri). Konum belirsiz, skor yorumlanmamalı.",
+    "komba": "Yıldızlı ad; BAtlas 65 C4: Gömbe referansı. Konum belirsiz, skor yorumlanmamalı.",
+}
+
+def supheli_mi(ad):
+    ad_k = str(ad).lower()
+    for anahtar, not_metin in SUPHELI_NOTLAR.items():
+        if anahtar in ad_k:
+            return True, not_metin
+    return False, ""
 
 # Dönem bilgileri (5.000 arka plan sağlamlık testi sonuçları)
 donem_bilgi = {
@@ -115,6 +151,8 @@ with st.sidebar:
         <span style="color:#d73027;">●</span> Çok Yüksek (≥ 0.75)<br>
         <span style="color:#fc8d59;">●</span> Yüksek (0.60 – 0.74)<br>
         <span style="color:#eab308;">●</span> Orta-Yüksek (0.50 – 0.59)<br>
+        <span style="color:#1e3a8a;">★</span> Pleiades Dış Kontrol (Bilinen, n=5)<br>
+        <span style="color:#64748b;">?</span> Pleiades Atlas/Metin Kaynaklı (n=3)<br>
         <span style="color:#334155;">- - -</span> Çalışma Alanı (36°–41° K, 26°–32.5° D)
     </div>
     """, unsafe_allow_html=True)
@@ -133,7 +171,7 @@ filtreli = df[df[aktif_sutun] >= esik].copy()
 if len(filtreli) > 400:
     filtreli = filtreli.sort_values(by=aktif_sutun, ascending=False).head(400)
 
-# Coğrafi ve tarihi açıklama üreteci (Bilimsel ama herkesin anlayabileceği sade dil)
+# Coğrafi ve tarihi açıklama üreteci
 def gerekce_olustur(row, donem, skor):
     egim = row.get("slope", 0)
     yukselti = row.get("elevation", 0)
@@ -190,7 +228,7 @@ def gerekce_olustur(row, donem, skor):
         f"faaliyetleri yüzünden kaybolmuş da olabilir."
     )
 
-# 4. ORTA BÖLÜM: HARİTA (Sorunsuz zoom sınırları)
+# 4. ORTA BÖLÜM: HARİTA
 m = folium.Map(
     location=[38.5, 29.2],
     zoom_start=7,
@@ -209,7 +247,8 @@ folium.Rectangle(
     tooltip="Çalışma Alanı Sınırı"
 ).add_to(m)
 
-# Noktaları ekle
+# Model uygunluk noktaları
+fg_model = folium.FeatureGroup(name=f"Model Uygunluk Izgarası ({secili_donem})", show=True)
 for _, row in filtreli.iterrows():
     skor = row[aktif_sutun]
     renk = "#d73027" if skor >= 0.75 else ("#fc8d59" if skor >= 0.60 else "#eab308")
@@ -223,11 +262,75 @@ for _, row in filtreli.iterrows():
         fill_opacity=0.85,
         weight=1,
         tooltip=f"{konum_bilgisi} | Skor: {skor:.2f} | Eğim: {row['slope']:.1f}°"
-    ).add_to(m)
+    ).add_to(fg_model)
+fg_model.add_to(m)
 
-st.caption(f"Haritada **{secili_donem}** dönemi için skoru **{esik:.2f}** ve üzeri olan **{len(filtreli)}** nokta gösteriliyor. Detayları görmek için bir noktaya tıklayın.")
+# Pleiades bağımsız dış kontrol katmanları (eğitimden tamamen ayrı)
+if pleiades_df is not None and len(pleiades_df) > 0:
+    fg_temiz = folium.FeatureGroup(name="★ Pleiades Dış Kontrol — Bilinen Konum (n=5)", show=True)
+    fg_supheli = folium.FeatureGroup(name="? Pleiades Dış Kontrol — Atlas/Metin Kaynaklı (n=3)", show=True)
+
+    for _, r in pleiades_df.iterrows():
+        ad = r["name"]
+        donem = r["donem"]
+        skor_p = r["skor"]
+        mesafe_str = f"{r['en_yakin_luwian_km']:.2f} km" if "en_yakin_luwian_km" in r and pd.notna(r["en_yakin_luwian_km"]) else "-"
+        is_supheli, not_metin = supheli_mi(ad)
+
+        if is_supheli:
+            popup_html = f"""
+            <div style="font-size:12px; width:220px;">
+                <b>? {ad}</b><br>
+                <b>Dönem:</b> {donem}<br>
+                <b>Not:</b> {not_metin}<br>
+                <i style="color:#b45309;">Konum belirsiz — skor güvenilir değildir.</i>
+            </div>
+            """
+            folium.Marker(
+                location=[r["latitude"], r["longitude"]],
+                popup=folium.Popup(popup_html, max_width=250),
+                tooltip=f"? {ad} (Konum belirsiz)",
+                icon=folium.Icon(color="lightgray", icon="question", prefix="fa"),
+            ).add_to(fg_supheli)
+        else:
+            durum_str = "Üst %25 dilimde" if skor_p >= 0.170 else "Üst %25 dışında (~500 m çevre medyanı: 0.613)"
+            popup_html = f"""
+            <div style="font-size:12px; width:220px;">
+                <b>★ {ad}</b><br>
+                <b>Dönem:</b> {donem}<br>
+                <b>Model Skoru (Kurulum C):</b> {skor_p:.3f}<br>
+                <b>Eğitime Mesafe:</b> {mesafe_str}<br>
+                <b>Durum:</b> {durum_str}<br>
+                <i style="color:#555;">Kaynak: Pleiades (eğitimde yer almaz)</i>
+            </div>
+            """
+            folium.Marker(
+                location=[r["latitude"], r["longitude"]],
+                popup=folium.Popup(popup_html, max_width=250),
+                tooltip=f"★ {ad} (Skor: {skor_p:.3f})",
+                icon=folium.Icon(color="darkblue", icon="star", prefix="fa"),
+            ).add_to(fg_temiz)
+
+    fg_temiz.add_to(m)
+    fg_supheli.add_to(m)
+else:
+    st.warning("`pleiades_dogrulama_skorlu.csv` bulunamadığı için dış kontrol katmanı gösterilemiyor.")
+
+folium.LayerControl(collapsed=True).add_to(m)
+
+st.caption(f"Haritada **{secili_donem}** dönemi için skoru **{esik:.2f}** ve üzeri olan **{len(filtreli)}** nokta gösteriliyor. Detayları görmek için bir noktaya veya yıldız ikonuna tıklayın.")
 
 harita_cikti = st_folium(m, width=None, height=480, returned_objects=["last_object_clicked"])
+
+# Keşifsel Dış Kontrol Uyarı Kutusu
+with st.expander("Keşifsel Dış Kontrol (Pleiades, eğitimde yer almayan yerleşimler) — Sınırlılıklar", expanded=False):
+    st.markdown("""
+    Bu katman istatistiksel doğrulama değil, **keşifsel bir kontroldür**. **Dondurulmuş model (Kurulum C)** havuzlanmış Random Forest olup **DEM (`TR_DEM_100m`) ve Eğim (`TR_Slope_100m`)** değişkenlerini kullanır. Temiz/şüpheli ayrımı skorlara bakılmadan koordinat kaynağına göre yapılmıştır.
+
+    * **Konumu bilinen *n*=5 yerleşim (★):** Model AUC = **0,901** [bootstrap %95 GA: 0,761–0,992; *n*=5'te bootstrap GA'sı belirsizliği olduğundan az gösterebilir], eğim-tek-değişken taban çizgisi AUC = **0,746** (fark bu örneklemle yorumlanamaz). Yerleşimlerin **4/5'i (%80,0; %95 Clopper-Pearson GA: %28,4–%99,5)** arka planın üst %25 diliminde yer almış; yalnızca Çobantepe (MBA, skor = 0,099) üst %25 dışında kalmıştır (ancak arka plan medyanı olan 0,037'nin üstündedir).
+    * **Atlas/metin kaynaklı 3 kayıt dâhil *n*=8 (?):** AUC = **0,828** [GA: 0,688–0,947], üst %25: **5/8 (%62,5; GA: %24,5–%91,5)**. Bu 3 kaydın skorları konum belirsizliği nedeniyle yorumlanmamalıdır.
+    * **Sınırlılıklar:** Örneklem çok küçük olduğundan genelleme yapılamaz. Pleiades, Luwian Studies ile aynı arkeolojik literatüre dayanabilir. Çobantepe (2,8 km) ve Çukuriçi Höyük (3,0 km) eğitim noktalarına yakındır. Asıl geçerlilik ölçüsü mekânsal *GroupKFold*'dur.
+    """)
 
 # 5. ALT BÖLÜM: TIKLANAN NOKTANIN AÇIKLAMA PARAGRAFI
 tiklanan = harita_cikti.get("last_object_clicked")
@@ -235,27 +338,29 @@ tiklanan = harita_cikti.get("last_object_clicked")
 if tiklanan:
     t_lat, t_lon = tiklanan["lat"], tiklanan["lng"]
     filtreli["mesafe"] = (filtreli["latitude"] - t_lat)**2 + (filtreli["longitude"] - t_lon)**2
-    secili = filtreli.loc[filtreli["mesafe"].idxmin()]
-    skor = secili[aktif_sutun]
-    metin = gerekce_olustur(secili, secili_donem, skor)
-    konum_baslik = secili.get("konum", "Seçilen Bölge")
+    min_mesafe = filtreli["mesafe"].min()
+    if min_mesafe < 0.05:  # Sadece uygunluk noktasına yakın tıklamalarda kutuyu aç
+        secili = filtreli.loc[filtreli["mesafe"].idxmin()]
+        skor = secili[aktif_sutun]
+        metin = gerekce_olustur(secili, secili_donem, skor)
+        konum_baslik = secili.get("konum", "Seçilen Bölge")
 
-    st.markdown(f"""
-    <div class="detail-box">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
-            <div>
-                <h4>📍 {konum_baslik} <span style="font-size:13px; font-weight:normal; color:#64748b;">({secili['latitude']:.3f}° K, {secili['longitude']:.3f}° D)</span></h4>
-                <p style="font-size:12px; color:#64748b; margin:2px 0 0 0;">Günümüz idari konumu (yaklaşık). Antik dönem sınırlarıyla ilgisi yoktur.</p>
+        st.markdown(f"""
+        <div class="detail-box">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
+                <div>
+                    <h4>📍 {konum_baslik} <span style="font-size:13px; font-weight:normal; color:#64748b;">({secili['latitude']:.3f}° K, {secili['longitude']:.3f}° D)</span></h4>
+                    <p style="font-size:12px; color:#64748b; margin:2px 0 0 0;">Günümüz idari konumu (yaklaşık). Antik dönem sınırlarıyla ilgisi yoktur.</p>
+                </div>
+                <span class="badge">Göreli Uygunluk: {skor:.2f}</span>
             </div>
-            <span class="badge">Göreli Uygunluk: {skor:.2f}</span>
+            <div style="margin-bottom:12px;">
+                <span class="metric-pill">Eğim: {secili['slope']:.1f}°</span>
+                <span class="metric-pill">Yükselti: {secili['elevation']:.0f} m</span>
+                <span class="metric-pill">Suya Uzaklık (Modern): {secili['dist_water_m']/1000:.1f} km</span>
+            </div>
+            <p style="margin:0; line-height:1.65; font-size:14px; color:#334155;">{metin}</p>
         </div>
-        <div style="margin-bottom:12px;">
-            <span class="metric-pill">Eğim: {secili['slope']:.1f}°</span>
-            <span class="metric-pill">Yükselti: {secili['elevation']:.0f} m</span>
-            <span class="metric-pill">Suya Uzaklık (Modern): {secili['dist_water_m']/1000:.1f} km</span>
-        </div>
-        <p style="margin:0; line-height:1.65; font-size:14px; color:#334155;">{metin}</p>
-    </div>
-    """, unsafe_allow_html=True)
+        """, unsafe_allow_html=True)
 else:
-    st.info("Yukarıdaki haritadan herhangi bir kırmızı/turuncu noktaya tıkladığında, o bölgenin **günümüz konumu**, **göreli uygunluk skoru** ve **coğrafi/tarihi açıklaması** burada açılacaktır.")
+    st.info("Yukarıdaki haritadan herhangi bir kırmızı/turuncu noktaya tıkladığında, o bölgenin **günümüz konumu**, **göreli uygunluk skoru** ve **coğrafi/tarihi açıklaması** burada açılacaktır. Yıldız (★) ve soru işareti (?) ikonlarına tıkladığınızda ise Pleiades dış kontrol detayları açılır.")
