@@ -117,7 +117,7 @@ donem_bilgi = {
     "LBA (Geç Tunç)": {"sutun": "LBA", "rf_auc": "0.750 ± 0.030", "lr_auc": "0.730 ± 0.027", "egim_onem": "0.1660"},
 }
 
-# 3. SOL PANEL (Çağ Seçimi + Filtre + Minik Lejant)
+# 3. SOL PANEL (Çağ Seçimi + Filtre + Uluslararası Standartta Lejant)
 with st.sidebar:
     st.header("Çağ Seçimi")
     secili_donem = st.radio(
@@ -144,16 +144,43 @@ with st.sidebar:
 - Eğim Önemi (Perm.): `{donem_bilgi[secili_donem]['egim_onem']}`
     """)
 
-    # SOL ALT KÖŞE MİNİK LEJANT
+    # SOL ALT KÖŞE ULUSLARARASI STANDARTTA GRUPLANMIŞ LEJANT
     st.markdown("""
     <div class="legend-box">
-        <b style="color:#0f172a;">Harita Lejantı</b><br>
-        <span style="color:#d73027;">●</span> Çok Yüksek (≥ 0.75)<br>
-        <span style="color:#fc8d59;">●</span> Yüksek (0.60 – 0.74)<br>
-        <span style="color:#eab308;">●</span> Orta-Yüksek (0.50 – 0.59)<br>
-        <span style="color:#1e3a8a;">★</span> Pleiades Dış Kontrol (Bilinen, n=5)<br>
-        <span style="color:#64748b;">?</span> Pleiades Atlas/Metin Kaynaklı (n=3)<br>
-        <span style="color:#334155;">- - -</span> Çalışma Alanı (36°–41° K, 26°–32.5° D)
+        <div style="font-weight:700; color:#0f172a; font-size:13.5px; border-bottom:1px solid #cbd5e1; padding-bottom:4px; margin-bottom:8px;">
+            Lejant (Harita Açıklaması)
+        </div>
+
+        <div style="font-size:11.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:3px;">
+            Model Uygunluk Skoru (0–1)
+        </div>
+        <div style="margin-bottom:8px; line-height:1.55;">
+            <span style="color:#d73027; font-size:14px;">●</span> Çok Yüksek (≥ 0,75)<br>
+            <span style="color:#fc8d59; font-size:14px;">●</span> Yüksek (0,60 – 0,74)<br>
+            <span style="color:#eab308; font-size:14px;">●</span> Orta-Yüksek (0,50 – 0,59)
+        </div>
+
+        <div style="font-size:11.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:4px; border-top:1px dashed #e2e8f0; padding-top:6px;">
+            Keşifsel Dış Kontrol (Pleiades)*
+        </div>
+        <div style="margin-bottom:8px; line-height:1.45; font-size:12px;">
+            <div style="display:flex; align-items:flex-start; gap:6px; margin-bottom:5px;">
+                <span style="display:inline-block; background:#1e3a8a; color:#fff; width:18px; height:18px; border-radius:50%; text-align:center; line-height:18px; font-size:11px; flex-shrink:0;">★</span>
+                <span><b>Doğrulanmış Konum (n=5):</b> Bilinen höyük/yerleşim</span>
+            </div>
+            <div style="display:flex; align-items:flex-start; gap:6px;">
+                <span style="display:inline-block; background:#94a3b8; color:#fff; width:18px; height:18px; border-radius:50%; text-align:center; line-height:18px; font-size:11px; font-weight:bold; flex-shrink:0;">?</span>
+                <span><b>Belirsiz Konum (n=3):</b> Atlas/metin kaynaklı; skor yorumlanmaz</span>
+            </div>
+        </div>
+
+        <div style="font-size:11.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:3px; border-top:1px dashed #e2e8f0; padding-top:6px;">
+            Referans Bilgisi
+        </div>
+        <div style="line-height:1.45; font-size:11.5px; color:#334155;">
+            <span style="color:#334155; font-weight:bold;">- - -</span> Çalışma Alanı (36°–41° K, 26°–32,5° D)<br>
+            <span style="color:#64748b; font-size:10.5px;"><i>*Model eğitiminde kullanılmayan bağımsız kayıtlar. Koordinat Sistemi: WGS84 (EPSG:4326).</i></span>
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
