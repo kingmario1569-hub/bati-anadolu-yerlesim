@@ -71,14 +71,14 @@ def hucrele(izgara, km=5):
     g = izgara.copy()
     g["i"] = ((g["latitude"] - 36.0) // d_lat).astype(int)
     g["j"] = ((g["longitude"] - 26.0) // d_lon).astype(int)
-
+    
     skorlar = [c for c in g.columns if c.startswith("skor_")]
     ek_sayisal = [c for c in ["slope", "elevation", "dist_water_m"] if c in g.columns]
     agg_dict = {c: "mean" for c in skorlar + ek_sayisal}
-
+    
     if "konum" in g.columns:
         agg_dict["konum"] = lambda x: x.mode().iloc[0] if len(x.mode()) > 0 else "Seçilen Bölge"
-
+        
     h = g.groupby(["i", "j"]).agg(agg_dict).reset_index()
     h["latitude"] = 36.0 + (h["i"] + 0.5) * d_lat      # hücre merkezi
     h["longitude"] = 26.0 + (h["j"] + 0.5) * d_lon
@@ -93,16 +93,16 @@ def haversine_km(lat1, lon1, lat2_arr, lon2_arr):
     a = np.sin(dphi / 2.0)**2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlambda / 2.0)**2
     return 2 * R * np.arcsin(np.sqrt(a))
 
-# 3. VERİLERİ YÜKLE (v2)
+# 3. VERİLERİ YÜKLE (ANA DİZİNDEN)
 @st.cache_data
 def veri_yukle():
-    izgara_ham = pd.read_csv("v2/uygunluk_izgara_v2.csv")
+    izgara_ham = pd.read_csv("uygunluk_izgara_v2.csv")
     return hucrele(izgara_ham, km=5)
 
 @st.cache_data
 def bilinen_yerlesimler_yukle():
     try:
-        return pd.read_csv("v2/yerlesim_donem_v2.csv")
+        return pd.read_csv("yerlesim_donem_v2.csv")
     except FileNotFoundError:
         return None
 
@@ -128,7 +128,7 @@ def pleiades_yukle():
 try:
     df = veri_yukle()
 except FileNotFoundError:
-    st.error("`v2/uygunluk_izgara_v2.csv` dosyası bulunamadı. Lütfen GitHub deposuna `v2/` klasörü altında eklediğinden emin ol.")
+    st.error("`uygunluk_izgara_v2.csv` dosyası bulunamadı. Lütfen GitHub deposunun ana dizinine eklediğinden emin ol.")
     st.stop()
 
 yerlesim_df = bilinen_yerlesimler_yukle()
@@ -366,7 +366,7 @@ for _, row in filtreli.iterrows():
     ).add_to(fg_model)
 fg_model.add_to(m)
 
-# Bilinen yerleşimler (v2/yerlesim_donem_v2.csv - yayımlanmış veri olduğu için kalabilir)
+# Bilinen yerleşimler (yerlesim_donem_v2.csv - yayımlanmış veri olduğu için kalabilir)
 if yerlesim_df is not None and len(yerlesim_df) > 0:
     if "donem_temiz" in yerlesim_df.columns:
         y_donem = yerlesim_df[yerlesim_df["donem_temiz"].astype(str).str.contains(kisa_ad, case=False, na=False)]
