@@ -46,6 +46,17 @@ st.markdown("""
         font-size: 13px;
         font-weight: 500;
     }
+    .metric-pill-blue {
+        display: inline-block;
+        background-color: #dbeafe;
+        color: #1e3a8a !important;
+        border: 1px solid #93c5fd;
+        padding: 4px 10px;
+        border-radius: 6px;
+        margin-right: 8px;
+        font-size: 13px;
+        font-weight: 600;
+    }
     .legend-box {
         background-color: #ffffff;
         color: #1e293b !important;
@@ -64,13 +75,18 @@ st.title("Batı Anadolu Antik Yerleşim Uygunluk Haritası")
 st.caption("TÜBİTAK 2204-A | Random Forest ve Lojistik Regresyon Tabanlı Mekânsal Tahmin Modeli (Kalkolitik – Geç Tunç Çağı)")
 
 # 2. YARDIMCI FONKSİYONLAR (5 KM HÜCRELEME & MESAFE)
-def hucrele(izgara, km=5):
-    """2863 sayılı Kanun gereği noktaları 5x5 km hücrelere gruplar."""
+def hucre_indeksle(df_in, km=5):
+    """Koordinatları 5x5 km hücre indekslerine (i, j) dönüştürür."""
     d_lat = km / 111.0
     d_lon = km / (111.0 * np.cos(np.radians(38.5)))
-    g = izgara.copy()
+    g = df_in.copy()
     g["i"] = ((g["latitude"] - 36.0) // d_lat).astype(int)
     g["j"] = ((g["longitude"] - 26.0) // d_lon).astype(int)
+    return g, d_lat, d_lon
+
+def hucrele(izgara, km=5):
+    """2863 sayılı Kanun gereği noktaları 5x5 km hücrelere gruplar."""
+    g, d_lat, d_lon = hucre_indeksle(izgara, km=km)
     
     skorlar = [c for c in g.columns if c.startswith("skor_")]
     ek_sayisal = [c for c in ["slope", "elevation", "dist_water_m"] if c in g.columns]
@@ -148,7 +164,7 @@ def supheli_mi(ad):
             return True, not_metin
     return False, ""
 
-# Dönem bilgileri (v2 sütun adlarıyla eşleştirildi)
+# Dönem bilgileri
 donem_bilgi = {
     "Kalkolitik": {"sutun": "skor_Kalkolitik", "kisa": "Kalkolitik", "rf_auc": "0.755 ± 0.039", "lr_auc": "0.754 ± 0.046", "egim_onem": "0.2044"},
     "EBA (Erken Tunç)": {"sutun": "skor_EBA", "kisa": "EBA", "rf_auc": "0.792 ± 0.019", "lr_auc": "0.758 ± 0.036", "egim_onem": "0.1954"},
@@ -156,7 +172,7 @@ donem_bilgi = {
     "LBA (Geç Tunç)": {"sutun": "skor_LBA", "kisa": "LBA", "rf_auc": "0.750 ± 0.030", "lr_auc": "0.730 ± 0.027", "egim_onem": "0.1660"},
 }
 
-# 4. SOL PANEL (Çağ Seçimi + Filtre + Uluslararası Standartta Lejant)
+# 4. SOL PANEL (Çağ Seçimi + Filtre + Lejant)
 with st.sidebar:
     st.header("Çağ Seçimi")
     secili_donem = st.radio(
@@ -178,7 +194,7 @@ with st.sidebar:
 
     st.divider()
     esik = st.slider(
-        "Minimum Uygunluk Skoru",
+        "Minimum Göreli Uygunluk",
         min_value=0.50,
         max_value=0.90,
         value=0.65,
@@ -193,25 +209,25 @@ with st.sidebar:
 - Eğim Önemi (Perm.): `{donem_bilgi[secili_donem]['egim_onem']}`
     """)
 
-    # SOL ALT KÖŞE LEJANT (HARİTAYLA BİREBİR EŞLEŞTİRİLMİŞ)
+    # SOL ALT KÖŞE LEJANT (HÜCRE DÜZEYİNE GÜNCELLENDİ)
     st.markdown(f"""
 <div class="legend-box">
 <div style="font-weight:700; color:#0f172a; font-size:13.5px; border-bottom:1px solid #cbd5e1; padding-bottom:4px; margin-bottom:8px;">Lejant (Harita Açıklaması)</div>
-<div style="font-size:11.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:3px;">Model Tahmini — 5 km Hücreler</div>
+<div style="font-size:11.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:3px;">Göreli Uygunluk — 5 km Hücreler</div>
 <div style="margin-bottom:8px; line-height:1.55;">
 <span style="color:#d73027; font-size:14px;">■</span> Çok Yüksek (≥ %75)<br>
 <span style="color:#fc8d59; font-size:14px;">■</span> Yüksek (%60 – %74)<br>
 <span style="color:#eab308; font-size:14px;">■</span> Orta-Yüksek (%50 – %59)
 </div>
-<div style="font-size:11.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:4px; border-top:1px dashed #e2e8f0; padding-top:6px;">Eğitim & Dış Kontrol ({kisa_ad})*</div>
+<div style="font-size:11.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:4px; border-top:1px dashed #e2e8f0; padding-top:6px;">Bilinen & Dış Kontrol ({kisa_ad})*</div>
 <div style="margin-bottom:8px; line-height:1.45; font-size:12px;">
 <div style="display:flex; align-items:flex-start; gap:6px; margin-bottom:5px;">
-<span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#ffffff; border:1.8px solid #0f172a; margin-top:4px; flex-shrink:0;"></span>
-<span><b>Eğitim Verisi (Bilinen):</b> Modelin öğrendiği yerleşimler</span>
+<span style="display:inline-block; width:13px; height:13px; background:#fc8d59; border:2.2px solid #1d4ed8; margin-top:2px; flex-shrink:0;"></span>
+<span><b>Mavi Kenarlıklı Hücre:</b> İçinde bilinen yerleşim (eğitim verisi) bulunan 5×5 km alan</span>
 </div>
 <div style="display:flex; align-items:flex-start; gap:6px; margin-bottom:5px;">
 <span style="display:inline-block; background:#1e3a8a; color:#fff; width:18px; height:18px; border-radius:50%; text-align:center; line-height:18px; font-size:11px; flex-shrink:0;">★</span>
-<span><b>Doğrulanmış Konum (n={n_temiz_donem}):</b> Bilinen höyük/yerleşim</span>
+<span><b>Doğrulanmış Konum (n={n_temiz_donem}):</b> Pleiades dış kontrol</span>
 </div>
 <div style="display:flex; align-items:flex-start; gap:6px;">
 <span style="display:inline-block; background:#94a3b8; color:#fff; width:18px; height:18px; border-radius:50%; text-align:center; line-height:18px; font-size:11px; font-weight:bold; flex-shrink:0;">?</span>
@@ -221,7 +237,7 @@ with st.sidebar:
 <div style="font-size:11.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:3px; border-top:1px dashed #e2e8f0; padding-top:6px;">Etik & Referans Bilgisi</div>
 <div style="line-height:1.45; font-size:11.5px; color:#334155;">
 <span style="color:#334155; font-weight:bold;">- - -</span> Çalışma Alanı (36°–41° K, 26°–32,5° D)<br>
-<span style="color:#64748b; font-size:10.5px;"><i>2863 sayılı Kanun gereği model tahminleri nokta değil, 5×5 km hücre ortalaması olarak sunulmaktadır.</i></span>
+<span style="color:#64748b; font-size:10.5px;"><i>2863 sayılı Kanun gereği model tahminleri ve bilinen yerleşimler noktasal değil, 5×5 km hücre düzeyinde sunulmaktadır.</i></span>
 </div>
 </div>
 """, unsafe_allow_html=True)
@@ -231,12 +247,25 @@ if aktif_sutun not in df.columns:
     st.error(f"Veri setinde `{aktif_sutun}` sütunu bulunamadı.")
     st.stop()
 
+# Seçilen döneme ait bilinen yerleşimlerin hangi hücrelerde (i, j) olduğunu hesapla
+hucre_bilinen_sayisi = {}
+if yerlesim_df is not None and len(yerlesim_df) > 0:
+    if "donem_temiz" in yerlesim_df.columns:
+        y_donem = yerlesim_df[yerlesim_df["donem_temiz"].astype(str).str.contains(kisa_ad, case=False, na=False)].copy()
+    else:
+        y_donem = yerlesim_df.copy()
+    if len(y_donem) > 0:
+        y_idx, _, _ = hucre_indeksle(y_donem, km=5)
+        hucre_bilinen_sayisi = y_idx.groupby(["i", "j"]).size().to_dict()
+else:
+    y_donem = pd.DataFrame()
+
 # Filtreleme
 filtreli = df[df[aktif_sutun] >= esik].copy()
 if len(filtreli) > 400:
     filtreli = filtreli.sort_values(by=aktif_sutun, ascending=False).head(400)
 
-# Coğrafi ve tarihi açıklama üreteci (virgülsüz yüzde puanlı)
+# Coğrafi ve tarihi açıklama üreteci
 def gerekce_olustur(row, donem, skor_yuzde):
     egim = row.get("slope", None)
     yukselti = row.get("elevation", None)
@@ -309,7 +338,7 @@ def en_yakin_yerlesim_bul(h_lat, h_lon, y_df):
     ad = y_df.iloc[idx].get("name", y_df.iloc[idx].get("yerlesim_adi", "Bilinen Yerleşim"))
     return ad, uzaklik_tam_km
 
-# 5. ORTA BÖLÜM: HARİTA (BELİRGİN 5 KM HÜCRELER)
+# 5. ORTA BÖLÜM: HARİTA (TAMAMEN 5 KM HÜCRE DÜZEYİNDE)
 m = folium.Map(
     location=[38.5, 29.2],
     zoom_start=7,
@@ -333,20 +362,35 @@ half_d_lat = (5 / 111.0) / 2.0
 half_d_lon = (5 / (111.0 * np.cos(np.radians(38.5)))) / 2.0
 
 fg_model = folium.FeatureGroup(name=f"5 km Uygunluk Hücreleri ({secili_donem})", show=True)
+bilinenli_hucre_sayisi = 0
+
 for _, row in filtreli.iterrows():
     skor = row[aktif_sutun]
-    skor_yuzde = int(round(skor * 100))  # Ondalık basamak yok
+    skor_yuzde = int(round(skor * 100))
     renk = "#d73027" if skor >= 0.75 else ("#fc8d59" if skor >= 0.60 else "#eab308")
     konum_bilgisi = row.get("konum", "5×5 km Bölge Hücresi")
+    
+    # Bu hücrede bilinen yerleşim var mı?
+    h_key = (int(row["i"]), int(row["j"]))
+    bilinen_adet = hucre_bilinen_sayisi.get(h_key, 0)
+    if bilinen_adet > 0:
+        bilinenli_hucre_sayisi += 1
+        kenar_renk = "#1d4ed8"   # Belirgin mavi kenarlık
+        kenar_kalinlik = 2.2
+        bilinen_satir = f"<br><b style='color:#1e3a8a;'>Bu hücrede {bilinen_adet} bilinen yerleşim</b>"
+    else:
+        kenar_renk = "#7f1d1d"   # Standart ince koyu kırmızı kenarlık
+        kenar_kalinlik = 0.6
+        bilinen_satir = ""
     
     y_ad, y_km = en_yakin_yerlesim_bul(row["latitude"], row["longitude"], yerlesim_df)
     yakinlik_satir = f"<br><b>En yakın bilinen yerleşim:</b> {y_ad} (~{y_km} km)" if y_ad is not None else ""
     
     popup_html = f"""
-    <div style="font-size:12px; width:210px;">
+    <div style="font-size:12px; width:220px;">
         <b>{konum_bilgisi}</b><br>
         <b>Dönem:</b> {secili_donem}<br>
-        <b>Uygunluk Düzeyi:</b> %{skor_yuzde}{yakinlik_satir}<br>
+        <b>Göreli Uygunluk:</b> %{skor_yuzde}{bilinen_satir}{yakinlik_satir}<br>
         <i style="color:#64748b;">5×5 km hücre ortalaması</i>
     </div>
     """
@@ -354,40 +398,18 @@ for _, row in filtreli.iterrows():
         [row["latitude"] - half_d_lat, row["longitude"] - half_d_lon],
         [row["latitude"] + half_d_lat, row["longitude"] + half_d_lon]
     ]
+    tooltip_ek = f" | {bilinen_adet} bilinen yerleşim" if bilinen_adet > 0 else ""
     folium.Rectangle(
         bounds=bounds,
-        color="#7f1d1d",       # İnce koyu kenarlık (kareyi belirginleştirir)
-        weight=0.6,
+        color=kenar_renk,
+        weight=kenar_kalinlik,
         fill=True,
         fill_color=renk,
-        fill_opacity=0.88,     # Şeffaflık azaltıldı, renkler canlı
-        tooltip=f"{konum_bilgisi} | Uygunluk: %{skor_yuzde}",
-        popup=folium.Popup(popup_html, max_width=240)
+        fill_opacity=0.88,
+        tooltip=f"{konum_bilgisi} | Göreli Uygunluk: %{skor_yuzde}{tooltip_ek}",
+        popup=folium.Popup(popup_html, max_width=250)
     ).add_to(fg_model)
 fg_model.add_to(m)
-
-# Bilinen yerleşimler (yerlesim_donem_v2.csv - eğitimde kullanılan yayımlanmış veri)
-if yerlesim_df is not None and len(yerlesim_df) > 0:
-    if "donem_temiz" in yerlesim_df.columns:
-        y_donem = yerlesim_df[yerlesim_df["donem_temiz"].astype(str).str.contains(kisa_ad, case=False, na=False)]
-    else:
-        y_donem = yerlesim_df
-        
-    fg_bilinen = folium.FeatureGroup(name=f"○ Eğitim Verisi — Bilinen Yerleşimler ({kisa_ad}, n={len(y_donem)})", show=True)
-    for _, yr in y_donem.iterrows():
-        ad_y = yr.get("name", yr.get("yerlesim_adi", "Bilinen Yerleşim"))
-        donem_y = yr.get("donem_temiz", kisa_ad)
-        folium.CircleMarker(
-            location=[yr["latitude"], yr["longitude"]],
-            radius=2.8,
-            color="#0f172a",
-            fill=True,
-            fill_color="#ffffff",
-            fill_opacity=0.8,
-            weight=1.2,
-            tooltip=f"{ad_y} ({donem_y}) — Eğitim Verisi"
-        ).add_to(fg_bilinen)
-    fg_bilinen.add_to(m)
 
 # Pleiades bağımsız dış kontrol katmanları
 if pleiades_df is not None and len(p_donem) > 0:
@@ -430,7 +452,7 @@ if pleiades_df is not None and len(p_donem) > 0:
             folium.Marker(
                 location=[r["latitude"], r["longitude"]],
                 popup=folium.Popup(popup_html, max_width=250),
-                tooltip=f"★ {ad} (Uygunluk: %{skor_p_yuzde})",
+                tooltip=f"★ {ad} (Göreli Uygunluk: %{skor_p_yuzde})",
                 icon=folium.Icon(color="darkblue", icon="star", prefix="fa"),
             ).add_to(fg_temiz)
 
@@ -441,7 +463,11 @@ if pleiades_df is not None and len(p_donem) > 0:
 
 folium.LayerControl(collapsed=True).add_to(m)
 
-st.caption(f"Haritada **{secili_donem}** dönemi için skoru **{esik:.2f}** ve üzeri olan **{len(filtreli)}** adet 5×5 km uygunluk hücresi ile bu döneme ait **{n_temiz_donem} doğrulanmış (★)** ve **{n_supheli_donem} belirsiz (?)** Pleiades kaydı gösteriliyor.")
+st.caption(
+    f"Haritada **{secili_donem}** dönemi için göreli uygunluğu **{esik:.2f}** ve üzeri olan **{len(filtreli)}** adet 5×5 km hücre "
+    f"(bunların **{bilinenli_hucre_sayisi}** tanesi mavi kenarlıklı olup bilinen yerleşim içerir) ile "
+    f"**{n_temiz_donem} doğrulanmış (★)** ve **{n_supheli_donem} belirsiz (?)** Pleiades kaydı gösteriliyor."
+)
 
 harita_cikti = st_folium(m, width=None, height=480, returned_objects=["last_object_clicked"])
 
@@ -471,6 +497,10 @@ if tiklanan:
         y_ad, y_km = en_yakin_yerlesim_bul(secili["latitude"], secili["longitude"], yerlesim_df)
         yakinlik_pill = f'<span class="metric-pill">En Yakın Bilinen: {y_ad} (~{y_km} km)</span>' if y_ad is not None else ""
 
+        h_key = (int(secili["i"]), int(secili["j"]))
+        bilinen_adet = hucre_bilinen_sayisi.get(h_key, 0)
+        bilinen_pill = f'<span class="metric-pill-blue">Bu hücrede {bilinen_adet} bilinen yerleşim</span>' if bilinen_adet > 0 else ""
+
         egim_pill = f'<span class="metric-pill">Eğim (Ort.): ~{secili["slope"]:.0f}°</span>' if "slope" in secili and pd.notna(secili["slope"]) else ""
         yuk_pill = f'<span class="metric-pill">Yükselti (Ort.): ~{secili["elevation"]:.0f} m</span>' if "elevation" in secili and pd.notna(secili["elevation"]) else ""
         su_pill = f'<span class="metric-pill">Suya Uzaklık (Ort.): ~{int(round(secili["dist_water_m"]/1000))} km</span>' if "dist_water_m" in secili and pd.notna(secili["dist_water_m"]) else ""
@@ -485,6 +515,7 @@ if tiklanan:
                 <span class="badge">Göreli Uygunluk: %{skor_yuzde}</span>
             </div>
             <div style="margin-bottom:12px;">
+                {bilinen_pill}
                 {egim_pill}
                 {yuk_pill}
                 {su_pill}
@@ -494,4 +525,4 @@ if tiklanan:
         </div>
         """, unsafe_allow_html=True)
 else:
-    st.info("Yukarıdaki haritadan herhangi bir 5×5 km hücreye tıkladığınızda, o bölgenin **en yakın bilinen yerleşime uzaklığı**, **göreli uygunluk düzeyi** ve **coğrafi/tarihi açıklaması** burada açılacaktır. Yıldız (★) ve soru işareti (?) ikonlarına tıkladığınızda ise Pleiades dış kontrol detayları açılır.")
+    st.info("Yukarıdaki haritadan herhangi bir 5×5 km hücreye tıkladığınızda, o bölgenin **bilinen yerleşim sayısı**, **en yakın bilinen yerleşime uzaklığı**, **göreli uygunluğu** ve **coğrafi/tarihi açıklaması** burada açılacaktır. Yıldız (★) ve soru işareti (?) ikonlarına tıkladığınızda ise Pleiades dış kontrol detayları açılır.")
